@@ -29,7 +29,9 @@ The server stores bookings in a JavaScript object keyed by room. It checks for o
 1. Choose a future date and check a room for 10:00–11:00. Expect an available message.
 2. Enter a name, UH email, and purpose, then submit. Expect confirmation.
 3. Try the same room and date for 10:30–11:30. Expect a conflict.
-4. Try 11:00–12:00 for the same room. Expect confirmation.
+4. Try 11:00–12:00 for the same room or the original time in a different room. Expect confirmation.
+5. Try an end time earlier than the start time or a non-UH email address. Expect validation feedback.
+6. With two tabs, choose the same open slot and submit both requests. One should confirm and the other should report a conflict.
 
 ## Project structure
 

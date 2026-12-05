@@ -24,16 +24,26 @@
     status.textContent = message;
   }
 
+  function validateTimeOrder() {
+    if (form.elements.endTime.value > form.elements.startTime.value) return true;
+    showStatus('The end time must be later than the start time.', true);
+    form.elements.endTime.focus();
+    return false;
+  }
+
   async function sendRequest(url, options) {
     checkButton.disabled = submitButton.disabled = true;
-    showStatus('Checking the requested time…');
+    const isBooking = options?.method === 'POST';
+    showStatus(isBooking ? 'Sending your booking…' : 'Checking the requested time…');
     try {
       const response = await fetch(url, options);
       const result = await response.json();
       showStatus(result.message, !response.ok || result.available === false);
       if (response.status === 201) form.reset();
     } catch {
-      showStatus('The booking server could not be reached. Try again.', true);
+      showStatus(isBooking
+        ? 'The server did not return a confirmation. Check availability before retrying.'
+        : 'The booking server could not be reached. Try again.', true);
     } finally {
       checkButton.disabled = submitButton.disabled = false;
       status.focus();
@@ -48,24 +58,17 @@
       if (!field.reportValidity()) return;
       query.set(name, field.value);
     }
-    sendRequest('/api/availability?' + query);
+    if (validateTimeOrder()) sendRequest('/api/availability?' + query);
   });
 
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (submitButton.disabled) return;
     showStatus('');
     form.elements.date.min = campusDate.format();
-    if (!form.reportValidity()) return;
+    if (!form.reportValidity() || !validateTimeOrder()) return;
     const data = new FormData(form);
-    const start = data.get('startTime');
-    const end = data.get('endTime');
     const email = data.get('email');
-    if (end <= start) {
-      status.classList.add('error');
-      status.textContent = 'The end time must be later than the start time.';
-      form.elements.endTime.focus();
-      return;
-    }
     if (!/@(cougarnet\.uh\.edu|uh\.edu)$/i.test(email.trim())) {
       status.classList.add('error');
       status.textContent = 'Enter a valid UH email ending in @cougarnet.uh.edu or @uh.edu.';

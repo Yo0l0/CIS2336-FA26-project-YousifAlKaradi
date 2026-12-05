@@ -11,41 +11,71 @@
 
   const form = document.querySelector('#booking-form');
   if (!form) return;
-  const today = new Date();
-  const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  form.elements.date.min = localToday;
+  const campusDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit'
+  });
+  form.elements.date.min = campusDate.format();
   const status = document.querySelector('#form-status');
-  const emailIsUh = value => /@(cougarnet\.uh\.edu|uh\.edu)$/i.test(value.trim());
+  const checkButton = document.querySelector('#check-availability');
+  const submitButton = form.querySelector('[type="submit"]');
+
+  function showStatus(message, failed = false) {
+    status.className = failed ? 'form-status error' : 'form-status';
+    status.textContent = message;
+  }
+
+  async function sendRequest(url, options) {
+    checkButton.disabled = submitButton.disabled = true;
+    showStatus('Checking the requested time…');
+    try {
+      const response = await fetch(url, options);
+      const result = await response.json();
+      showStatus(result.message, !response.ok || result.available === false);
+      if (response.status === 201) form.reset();
+    } catch {
+      showStatus('The booking server could not be reached. Try again.', true);
+    } finally {
+      checkButton.disabled = submitButton.disabled = false;
+      status.focus();
+    }
+  }
+
+  checkButton.addEventListener('click', () => {
+    form.elements.date.min = campusDate.format();
+    const query = new URLSearchParams();
+    for (const name of ['room', 'date', 'startTime', 'endTime']) {
+      const field = form.elements[name];
+      if (!field.reportValidity()) return;
+      query.set(name, field.value);
+    }
+    sendRequest('/api/availability?' + query);
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();
-    status.className = 'form-status';
-    status.textContent = '';
+    showStatus('');
+    form.elements.date.min = campusDate.format();
     if (!form.reportValidity()) return;
     const data = new FormData(form);
-    const start = String(data.get('startTime'));
-    const end = String(data.get('endTime'));
-    const email = String(data.get('email'));
-    if (String(data.get('date')) < localToday) {
-      status.classList.add('error');
-      status.textContent = 'Choose today or a future date.';
-      form.elements.date.focus();
-      return;
-    }
+    const start = data.get('startTime');
+    const end = data.get('endTime');
+    const email = data.get('email');
     if (end <= start) {
       status.classList.add('error');
       status.textContent = 'The end time must be later than the start time.';
       form.elements.endTime.focus();
       return;
     }
-    if (!emailIsUh(email)) {
+    if (!/@(cougarnet\.uh\.edu|uh\.edu)$/i.test(email.trim())) {
       status.classList.add('error');
       status.textContent = 'Enter a valid UH email ending in @cougarnet.uh.edu or @uh.edu.';
       form.elements.email.focus();
       return;
     }
-    const firstName = String(data.get('studentName')).trim().split(/\s+/)[0];
-    status.textContent = 'Thanks, ' + firstName + '. Your request for the ' + data.get('room') + ' on ' + data.get('date') + ' from ' + start + ' to ' + end + ' passed the front-end checks. This is a demo only; no reservation has been sent or confirmed.';
-    status.focus();
+    sendRequest('/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(data))
+    });
   });
 })();
